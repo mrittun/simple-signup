@@ -1,0 +1,8 @@
+flask
+flask-sqlalchemy
+flask-migrate
+flask-cors
+PyJWT
+python-dotenv
+pymysql
+cryptography
