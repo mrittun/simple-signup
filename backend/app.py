@@ -4,7 +4,7 @@ from models import db, User, Marks
 from flask_migrate import Migrate
 from flask_cors import CORS
 import jwt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 import os
 
 
@@ -13,8 +13,16 @@ def create_app():
     app.config.from_object(Config)
     db.init_app(app)
     migrate = Migrate(app, db)
-    # frontend origin
-    CORS(app, resources={r"/api/*": {"origins": "http://localhost:3000"}})
+    # Define allowed origins based on environment
+    if os.getenv('FLASK_ENV') == 'production':
+        # In production, only allow the deployed frontend domain
+        allowed_origins = "https://www.sanjoykumardas.ca"
+    else:
+        # In development, allow the React dev server
+        allowed_origins = "http://localhost:3000"
+
+    # Initialize CORS with the correct origin(s)
+    CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
 
     @app.route("/api/signup", methods=["POST"])
     def signup():
@@ -50,8 +58,9 @@ def create_app():
 
         payload = {
             "sub": str(user.id),
-            "exp": datetime.utcnow() + timedelta(seconds=int(os.getenv("JWT_EXP_SECONDS", 3600)))
+            "exp": datetime.now(UTC) + timedelta(seconds=int(os.getenv("JWT_EXP_SECONDS", 3600)))
         }
+
         token = jwt.encode(
             payload, os.getenv("JWT_SECRET"), algorithm="HS256")
         return jsonify({"access_token": token, "user": {"id": user.id, "email": user.email, "name": user.name}})
@@ -61,50 +70,29 @@ def create_app():
 
         @wraps(fn)
         def wrapper(*args, **kwargs):
-            print("---- DEBUG START ----")
-            # <-- see what headers arrive
-            print("Request Headers:", dict(request.headers))
-
             auth = request.headers.get("Authorization", None)
             if not auth:
-                print("No Authorization header found!")
-                print("---- DEBUG END ----")
                 return jsonify({"msg": "missing Authorization header"}), 401
-
-            print("Authorization Header:", auth)
 
             parts = auth.split()
             if parts[0].lower() != "bearer" or len(parts) != 2:
-                print("Bad Authorization header")
-                print("---- DEBUG END ----")
                 return jsonify({"msg": "bad auth header"}), 401
 
             token = parts[1]
-            print("Received token:", token)
-
             try:
                 data = jwt.decode(
                     token, app.config["JWT_SECRET"], algorithms=["HS256"]
                 )
-                print("Decoded JWT Payload:", data)
-
-                user = User.query.get(int(data["sub"]))
+                user = db.session.get(User, int(data["sub"]))
 
                 if not user:
-                    print("User not found!")
-                    print("---- DEBUG END ----")
                     raise Exception("user not found")
 
                 request.user = user
-                print("User authenticated:", user.email)
-                print("---- DEBUG END ----")
 
             except jwt.ExpiredSignatureError:
-                print("Token expired!")
                 return jsonify({"msg": "token expired"}), 401
             except Exception as e:
-                print("Token error:", e)
-                print("---- DEBUG END ----")
                 return jsonify({"msg": "invalid token", "error": str(e)}), 401
 
             return fn(*args, **kwargs)
@@ -121,4 +109,16 @@ def create_app():
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(debug=True)
+
+    # Check if the environment is NOT production (or just local)
+    # This allows you to run 'python app.py' locally with debug features
+    if os.getenv('FLASK_ENV') != 'production':
+        # ONLY run the development server with debug=True when working locally
+        app.run(debug=True, host='0.0.0.0', port=5000)
+    else:
+        # In production, a WSGI server (like Gunicorn) will be used to run the app.
+        # This block is typically skipped in production deployments.
+        # If you were forced to run the app directly, you would use:
+        # app.run(debug=False, host='0.0.0.0', port=5000)
+        # But this is NOT the recommended deployment method.
+        pass

@@ -3,6 +3,8 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { saveToken } from "../utils/auth";
 
+const APP_BASE_URL = process.env.REACT_APP_BASE_URL;
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -12,7 +14,12 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault();
     try {
-      const res = await axios.post("http://localhost:5000/api/login", { email, password });
+      // 1. Construct the full API URL using the base URL
+      const fullUrl = `${APP_BASE_URL}/api/login`;
+
+      // 2. Use the constructed URL in the axios request
+      const res = await axios.post(fullUrl, { email, password });
+      
       saveToken(res.data.access_token);
       navigate("/welcome");
     } catch (err) {

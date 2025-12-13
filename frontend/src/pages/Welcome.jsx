@@ -3,6 +3,8 @@ import axios from "axios";
 import { getToken, clearToken } from "../utils/auth";
 import { useNavigate } from "react-router-dom";
 
+const APP_BASE_URL = process.env.REACT_APP_BASE_URL;
+
 export default function Welcome(){
   const [userMsg, setUserMsg] = useState("");
   const navigate = useNavigate();
@@ -11,9 +13,14 @@ export default function Welcome(){
     async function fetchWelcome(){
       try {
         const token = getToken();
-        const res = await axios.get("http://localhost:5000/api/welcome", {
+        // 1. Construct the full API URL using the base URL
+        const fullUrl = `${APP_BASE_URL}/api/welcome`;
+
+        // 2. Use the constructed URL in the axios request        
+        const res = await axios.get(fullUrl, {
           headers: { Authorization: `Bearer ${token}` }
         });
+
         setUserMsg(res.data.msg);
       } catch (err) {
         console.error(err);
